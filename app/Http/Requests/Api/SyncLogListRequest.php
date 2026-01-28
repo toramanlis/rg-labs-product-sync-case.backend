@@ -23,6 +23,9 @@ class SyncLogListRequest extends FormRequest
     {
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'sort_by' => ['sometimes', 'string', 'in:id,sync_key,provider_id,job_type,job_status,log_level,started_at,completed_at,created_at,updated_at'],
+            'sort_direction' => ['sometimes', 'string', 'in:asc,desc'],
             'provider_id' => ['sometimes', 'integer', 'exists:providers,id'],
             'provider_type' => ['sometimes', 'string'],
             'external_id' => ['sometimes', 'string', 'max:16'],

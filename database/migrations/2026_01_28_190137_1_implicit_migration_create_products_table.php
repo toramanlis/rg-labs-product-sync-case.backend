@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use App\Models\Product as Source;
 
-return new class () extends Migration {
+return new class extends Migration
+{
     public const TABLE_NAME = 'products';
 
     public function getSource(): string

@@ -40,7 +40,7 @@ class SyncLogHandler extends AbstractProcessingHandler
             'provider_id' => $event->getProvider()->getKey(),
             'job_type' => $event->getJobType()->value,
             'job_status' => $event->getJobStatus()->value,
-            'log_level' => $record->level->getName(),
+            'log_level' => $record->level->name,
             'started_at' => $event->getStartedAt(),
             'completed_at' => $event->getCompletedAt(),
             'error_message' => $errorMessage,

@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Http\Controllers\Api\SyncController;
+use App\Enums\JobStatus;
 use App\Http\Requests\Api\SyncLogListRequest;
 use App\Http\Requests\Api\TriggerSyncRequest;
 use App\Jobs\SyncAllProvidersJob;
@@ -10,6 +11,8 @@ use App\Jobs\SyncProductsJob;
 use App\Models\Provider;
 use App\Models\SyncLog;
 use App\Models\SyncLogProduct;
+use App\Repositories\FailedJobRepository;
+use App\Repositories\SyncLogRepository;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -31,6 +34,7 @@ class SyncControllerTest extends TestCase
         parent::tearDown();
     }
 
+
     public function test_it_triggers_sync_for_all_providers_when_no_provider_id(): void
     {
         Bus::fake();
@@ -41,7 +45,9 @@ class SyncControllerTest extends TestCase
             ->with('provider_id')
             ->andReturn(null);
 
-        $controller = new SyncController();
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->trigger($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -80,7 +86,9 @@ class SyncControllerTest extends TestCase
             ->twice()
             ->andReturn($builder);
 
-        $controller = new SyncController();
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->trigger($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -122,7 +130,9 @@ class SyncControllerTest extends TestCase
             ->once()
             ->andReturn($builder);
 
-        $controller = new SyncController();
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->trigger($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -134,44 +144,39 @@ class SyncControllerTest extends TestCase
 
     public function test_it_returns_failed_jobs_with_pagination(): void
     {
-        $request = Mockery::mock(Request::class);
-        $request->shouldReceive('get')->with('per_page', 15)->andReturn(15);
-        $request->shouldReceive('url')->andReturn('http://test.com/api/sync/failed-jobs');
-        $request->shouldReceive('query')->andReturn([]);
-
-        $failedJob = (object) [
-            'id' => 1,
-            'uuid' => 'test-uuid',
-            'connection' => 'redis',
-            'queue' => 'default',
-            'payload' => json_encode(['displayName' => 'App\\Jobs\\TestJob']),
-            'exception' => json_encode(['message' => 'Test error', 'exception' => 'Exception']),
-            'failed_at' => now(),
-        ];
+        $request = Mockery::mock(\App\Http\Requests\Api\FailedJobListRequest::class);
+        $request->shouldReceive('validated')
+            ->once()
+            ->withNoArgs()
+            ->andReturn([
+                'per_page' => 15,
+                'sort_by' => 'failed_at',
+                'sort_direction' => 'desc',
+            ]);
 
         $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
-            Collection::make([$failedJob]),
+            Collection::make([[
+                'id' => 1,
+                'uuid' => 'test-uuid',
+                'connection' => 'redis',
+                'queue' => 'default',
+                'job_class' => 'App\\Jobs\\TestJob',
+                'exception' => 'Test error',
+                'exception_class' => 'Exception',
+                'failed_at' => now(),
+            ]]),
             1,
             15,
             1
         );
 
-        DB::shouldReceive('table')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $failedJobRepository->shouldReceive('getFailedJobs')
             ->once()
-            ->with('failed_jobs')
-            ->andReturnSelf();
-
-        DB::shouldReceive('orderBy')
-            ->once()
-            ->with('failed_at', 'desc')
-            ->andReturnSelf();
-
-        DB::shouldReceive('paginate')
-            ->once()
-            ->with(15)
+            ->with(15, 'failed_at', 'desc')
             ->andReturn($paginator);
-
-        $controller = new SyncController();
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->failedJobs($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -205,7 +210,9 @@ class SyncControllerTest extends TestCase
             ->once()
             ->with('queue:retry', ['id' => 'test-uuid']);
 
-        $controller = new SyncController();
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->retry('test-uuid');
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -230,7 +237,9 @@ class SyncControllerTest extends TestCase
             ->once()
             ->andReturn(null);
 
-        $controller = new SyncController();
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->retry('non-existent');
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -241,15 +250,19 @@ class SyncControllerTest extends TestCase
 
     public function test_it_returns_active_sync_status(): void
     {
-        // Create alias mock first before any real instances
-        $syncLog = Mockery::mock('alias:' . SyncLog::class);
+        $provider = new Provider();
+        $provider->id = 1;
+        $provider->type = 'dummyjson';
+        $provider->name = 'Test Provider';
+        $provider->syncOriginal();
 
+        $syncLog = new SyncLog();
         $syncLog->id = 1;
         $syncLog->sync_key = 'test-key';
         $syncLog->provider_id = 1;
-        $syncLog->job_type = 'bulk';
-        $syncLog->job_status = 'running';
-        $syncLog->log_level = 'INFO';
+        $syncLog->job_type = \App\Enums\JobType::Bulk;
+        $syncLog->job_status = JobStatus::Running;
+        $syncLog->log_level = 'Info';
         $syncLog->started_at = now();
         $syncLog->completed_at = null;
         $syncLog->error_message = null;
@@ -257,63 +270,22 @@ class SyncControllerTest extends TestCase
         $syncLog->metadata = null;
         $syncLog->created_at = now();
         $syncLog->updated_at = now();
-        $syncLog->provider = Mockery::mock(Provider::class)->makePartial();
-        $syncLog->provider->id = 1;
-        $syncLog->provider->type = 'dummyjson';
-        $syncLog->provider->name = 'Test Provider';
-        $syncLog->shouldReceive('getKey')->andReturn(1);
-        $syncLog->shouldReceive('relationLoaded')->with('provider')->andReturn(true);
-        $syncLog->shouldReceive('getRelation')->with('provider')->andReturn($syncLog->provider);
+        $syncLog->setRelation('provider', $provider);
 
-        // Create minimal mock that satisfies the resource
-        $syncLog->shouldReceive('__get')->andReturnUsing(function ($prop) {
-            $values = [
-                'id' => 1,
-                'sync_key' => 'test-key',
-                'provider_id' => 1,
-                'job_type' => 'bulk',
-                'job_status' => 'running',
-                'log_level' => 'INFO',
-                'started_at' => now(),
-                'completed_at' => null,
-                'error_message' => null,
-                'error_trace' => null,
-                'metadata' => null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-            return $values[$prop] ?? null;
-        });
-        $syncLog->shouldReceive('relationLoaded')->with('provider')->andReturn(false);
-        $syncLog->shouldIgnoreMissing();
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            Collection::make([$syncLog]),
+            1,
+            1,
+            1
+        );
 
-        $syncLogCollection = Collection::make([$syncLog]);
-
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('whereIn')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with('job_status', ['pending', 'running'])
-            ->andReturnSelf();
-
-        $builder->shouldReceive('with')
-            ->once()
-            ->with('provider')
-            ->andReturnSelf();
-
-        $builder->shouldReceive('orderBy')
-            ->once()
-            ->with('started_at', 'desc')
-            ->andReturnSelf();
-
-        $builder->shouldReceive('get')
-            ->once()
-            ->andReturn($syncLogCollection);
-
-        $syncLog->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+            ->with(1, null, null, null, 'started_at', 'desc')
+            ->andReturn($paginator);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->status();
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -332,12 +304,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(15);
-        $request->shouldReceive('has')->with('provider_id')->andReturn(false);
-        $request->shouldReceive('has')->with('provider_type')->andReturn(false);
-        $request->shouldReceive('has')->with('external_id')->andReturn(false);
-        $request->shouldReceive('has')->with('product_id')->andReturn(false);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 15]);
 
         $syncLog->id = 1;
         $syncLog->sync_key = 'test-key';
@@ -346,9 +314,9 @@ class SyncControllerTest extends TestCase
         $syncLog->provider->id = 1;
         $syncLog->provider->type = 'dummyjson';
         $syncLog->provider->name = 'Test Provider';
-        $syncLog->job_type = 'bulk';
-        $syncLog->job_status = 'completed';
-        $syncLog->log_level = 'INFO';
+        $syncLog->job_type = \App\Enums\JobType::Bulk;
+        $syncLog->job_status = JobStatus::Completed;
+        $syncLog->log_level = 'Info';
         $syncLog->error_message = null;
         $syncLog->error_trace = null;
         $syncLog->metadata = null;
@@ -367,19 +335,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with(15)
             ->andReturn($paginator);
-
-        $syncLog->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -397,8 +358,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(15);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 15, 'provider_id' => 1]);
         $request->shouldReceive('has')->with('provider_id')->andReturn(true);
         $request->shouldReceive('validated')->with('provider_id')->andReturn(1);
         $request->shouldReceive('has')->with('provider_type')->andReturn(false);
@@ -412,20 +373,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with('provider_id', 1)
-            ->andReturnSelf();
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')->with(15)->andReturn($paginator);
-
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+            ->andReturn($paginator);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -438,8 +391,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(15);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 15, 'provider_type' => 'dummyjson']);
         $request->shouldReceive('has')->with('provider_id')->andReturn(false);
         $request->shouldReceive('has')->with('provider_type')->andReturn(true);
         $request->shouldReceive('validated')->with('provider_type')->andReturn('dummyjson');
@@ -453,30 +406,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $subBuilder = Mockery::mock(Builder::class);
-        $subBuilder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with('type', 'dummyjson')
-            ->andReturnSelf();
-
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('whereHas')
-            ->once()
-            ->with('provider', Mockery::type('Closure'))
-            ->andReturnUsing(function ($relation, $callback) use ($builder, $subBuilder) {
-                $callback($subBuilder);
-                return $builder;
-            });
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')->with(15)->andReturn($paginator);
-
-        $syncLogMock = Mockery::mock('alias:' . SyncLog::class);
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+            ->andReturn($paginator);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -489,8 +424,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(15);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 15, 'external_id' => 'ext-123']);
         $request->shouldReceive('has')->with('provider_id')->andReturn(false);
         $request->shouldReceive('has')->with('provider_type')->andReturn(false);
         $request->shouldReceive('has')->with('external_id')->andReturn(true);
@@ -504,30 +439,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $subBuilder = Mockery::mock(Builder::class);
-        $subBuilder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with('sync_log_product.external_id', 'ext-123')
-            ->andReturnSelf();
-
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('whereHas')
-            ->once()
-            ->with('products', Mockery::type('Closure'))
-            ->andReturnUsing(function ($relation, $callback) use ($builder, $subBuilder) {
-                $callback($subBuilder);
-                return $builder;
-            });
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')->with(15)->andReturn($paginator);
-
-        $syncLogMock = Mockery::mock('alias:' . SyncLog::class);
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+            ->andReturn($paginator);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -540,8 +457,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(15);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 15, 'product_id' => 5]);
         $request->shouldReceive('has')->with('provider_id')->andReturn(false);
         $request->shouldReceive('has')->with('provider_type')->andReturn(false);
         $request->shouldReceive('has')->with('external_id')->andReturn(false);
@@ -555,30 +472,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $subBuilder = Mockery::mock(Builder::class);
-        $subBuilder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with('products.id', 5)
-            ->andReturnSelf();
-
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('whereHas')
-            ->once()
-            ->with('products', Mockery::type('Closure'))
-            ->andReturnUsing(function ($relation, $callback) use ($builder, $subBuilder) {
-                $callback($subBuilder);
-                return $builder;
-            });
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')->with(15)->andReturn($paginator);
-
-        $syncLogMock = Mockery::mock('alias:' . SyncLog::class);
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+            ->andReturn($paginator);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -591,8 +490,8 @@ class SyncControllerTest extends TestCase
         $request = Mockery::mock(SyncLogListRequest::class);
         $request->shouldReceive('validated')
             ->once()
-            ->with('per_page', 15)
-            ->andReturn(200);
+            ->withNoArgs()
+            ->andReturn(['per_page' => 200]);
         $request->shouldReceive('has')->with('provider_id')->andReturn(false);
         $request->shouldReceive('has')->with('provider_type')->andReturn(false);
         $request->shouldReceive('has')->with('external_id')->andReturn(false);
@@ -605,20 +504,12 @@ class SyncControllerTest extends TestCase
             1
         );
 
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('with')->with('provider')->andReturnSelf();
-        $builder->shouldReceive('orderBy')->with('created_at', 'desc')->andReturnSelf();
-        $builder->shouldReceive('paginate')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('getHistory')
             ->once()
-            ->with(100)
             ->andReturn($paginator);
-
-        $syncLogMock = Mockery::mock('alias:' . SyncLog::class);
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->history($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -629,34 +520,27 @@ class SyncControllerTest extends TestCase
 
     public function test_it_returns_sync_log_details_by_id(): void
     {
-        // Create alias mocks first before any real instances
-        $syncLog = Mockery::mock('overload:' . SyncLog::class);
-        $syncLogProductMock = Mockery::mock('alias:' . SyncLogProduct::class);
-
-        $provider = Mockery::mock(Provider::class)->makePartial();
-        $provider->shouldAllowMockingProtectedMethods();
-        $provider->shouldIgnoreMissing();
+        $provider = new Provider();
         $provider->id = 1;
         $provider->type = 'dummyjson';
         $provider->name = 'Test Provider';
+        $provider->syncOriginal();
 
-        $product = Mockery::mock(\App\Models\Product::class)->makePartial();
-        $product->shouldAllowMockingProtectedMethods();
-        $product->shouldIgnoreMissing();
+        $product = new \App\Models\Product();
         $product->id = 1;
         $product->external_id = '1';
-        $product->provider = $provider;
+        $product->provider_id = 1;
         $product->created_at = Carbon::now();
+        $product->syncOriginal();
+        $product->setRelation('provider', $provider);
 
-        // Create mock SyncLog and Product instances that work with resources
-        $syncLog->shouldAllowMockingProtectedMethods();
-        $syncLog->shouldIgnoreMissing()->byDefault();
+        $syncLog = new SyncLog();
         $syncLog->id = 1;
         $syncLog->sync_key = 'test-key';
         $syncLog->provider_id = 1;
-        $syncLog->job_type = 'bulk';
-        $syncLog->job_status = 'completed';
-        $syncLog->log_level = 'INFO';
+        $syncLog->job_type = \App\Enums\JobType::Bulk;
+        $syncLog->job_status = JobStatus::Completed;
+        $syncLog->log_level = 'Info';
         $syncLog->started_at = now();
         $syncLog->completed_at = now();
         $syncLog->error_message = null;
@@ -664,72 +548,29 @@ class SyncControllerTest extends TestCase
         $syncLog->metadata = null;
         $syncLog->created_at = now();
         $syncLog->updated_at = now();
-        $syncLog->products = Collection::make([$product]);
-        $syncLog->provider = $provider;
-        $syncLog->shouldReceive('getKey')->andReturn(1);
-        $syncLog->shouldReceive('relationLoaded')->with('provider')->andReturn(true);
-        $syncLog->shouldReceive('relationLoaded')->with('products')->andReturn(true);
-        $syncLog->shouldReceive('getRelation')->with('provider')->andReturn($provider);
-        $syncLog->shouldReceive('getRelation')->with('products')->andReturn(Collection::make([$product]));
+        $syncLog->setRelation('provider', $provider);
+        $syncLog->setRelation('products', Collection::make([$product]));
 
-        $product = Mockery::mock(\App\Models\Product::class)->makePartial();
-        $product->shouldAllowMockingProtectedMethods();
-        $product->shouldIgnoreMissing()->byDefault();
-        $product->id = 1;
-        $product->external_id = '1';
+        $missing1 = new SyncLogProduct();
+        $missing1->sync_log_id = 1;
+        $missing1->product_id = null;
+        $missing1->external_id = 'missing-1';
 
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('where')
+        $missing2 = new SyncLogProduct();
+        $missing2->sync_log_id = 1;
+        $missing2->product_id = null;
+        $missing2->external_id = 'missing-2';
+
+        $syncLog->setRelation('missingProducts', Collection::make([$missing1, $missing2]));
+
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('findByIdentifier')
             ->once()
-            ->with(Mockery::type('Closure'))
-            ->andReturnUsing(function ($callback) use ($builder) {
-                $query = Mockery::mock(Builder::class);
-                $query->shouldReceive('where')
-                    ->once()
-                    ->with('id', '1')
-                    ->andReturnSelf();
-                $query->shouldReceive('orWhere')
-                    ->once()
-                    ->with('sync_key', '1')
-                    ->andReturnSelf();
-                $callback($query);
-                return $builder;
-            });
-
-        $builder->shouldReceive('with')
-            ->once()
-            ->with(['provider', 'products'])
-            ->andReturnSelf();
-
-        $builder->shouldReceive('first')
-            ->once()
+            ->with('1')
             ->andReturn($syncLog);
 
-        $syncLog->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $syncLogProductBuilder = Mockery::mock(Builder::class);
-        $syncLogProductBuilder->shouldReceive('where')
-            ->once()
-            ->with('sync_log_id', 1)
-            ->andReturnSelf();
-
-        $syncLogProductBuilder->shouldReceive('whereNull')
-            ->once()
-            ->with('product_id')
-            ->andReturnSelf();
-
-        $syncLogProductBuilder->shouldReceive('pluck')
-            ->once()
-            ->with('external_id')
-            ->andReturn(Collection::make(['missing-1', 'missing-2']));
-
-        $syncLogProductMock->shouldReceive('query')
-            ->once()
-            ->andReturn($syncLogProductBuilder);
-
-        $controller = new SyncController();
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->show('1');
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -745,19 +586,19 @@ class SyncControllerTest extends TestCase
     #[RunInSeparateProcess]
     public function test_it_returns_sync_log_details_by_sync_key(): void
     {
-        // Create alias mocks first before any real instances
-        $syncLog = Mockery::mock('overload:' . SyncLog::class);
-        $syncLogProductMock = Mockery::mock('alias:' . SyncLogProduct::class);
+        $provider = new Provider();
+        $provider->id = 1;
+        $provider->type = 'dummyjson';
+        $provider->name = 'Test Provider';
+        $provider->syncOriginal();
 
-        // Create mock SyncLog instance that works with resources
-        $syncLog->shouldAllowMockingProtectedMethods();
-        $syncLog->shouldIgnoreMissing()->byDefault();
+        $syncLog = new SyncLog();
         $syncLog->id = 2;
         $syncLog->sync_key = 'test-sync-key';
         $syncLog->provider_id = 1;
-        $syncLog->job_type = 'bulk';
-        $syncLog->job_status = 'completed';
-        $syncLog->log_level = 'INFO';
+        $syncLog->job_type = \App\Enums\JobType::Bulk;
+        $syncLog->job_status = JobStatus::Completed;
+        $syncLog->log_level = 'Info';
         $syncLog->started_at = now();
         $syncLog->completed_at = now();
         $syncLog->error_message = null;
@@ -765,68 +606,18 @@ class SyncControllerTest extends TestCase
         $syncLog->metadata = null;
         $syncLog->created_at = now();
         $syncLog->updated_at = now();
-        $syncLog->products = Collection::make([]);
-        $syncLog->provider = Mockery::mock(Provider::class)->makePartial();
-        $syncLog->provider->id = 1;
-        $syncLog->provider->type = 'dummyjson';
-        $syncLog->provider->name = 'Test Provider';
-        $syncLog->shouldReceive('getKey')->andReturn(2);
-        $syncLog->shouldReceive('relationLoaded')->with('provider')->andReturn(false);
-        $syncLog->shouldReceive('relationLoaded')->with('products')->andReturn(true);
-        $syncLog->shouldReceive('getRelation')->with('products')->andReturn(Collection::make([]));
+        $syncLog->setRelation('provider', $provider);
+        $syncLog->setRelation('products', Collection::make([]));
+        $syncLog->setRelation('missingProducts', Collection::make([]));
 
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('findByIdentifier')
             ->once()
-            ->with(Mockery::type('Closure'))
-            ->andReturnUsing(function ($callback) use ($builder) {
-                $query = Mockery::mock(Builder::class);
-                $query->shouldReceive('where')
-                    ->once()
-                    ->with('id', 'test-sync-key')
-                    ->andReturnSelf();
-                $query->shouldReceive('orWhere')
-                    ->once()
-                    ->with('sync_key', 'test-sync-key')
-                    ->andReturnSelf();
-                $callback($query);
-                return $builder;
-            });
-
-        $builder->shouldReceive('with')
-            ->once()
-            ->with(['provider', 'products'])
-            ->andReturnSelf();
-
-        $builder->shouldReceive('first')
-            ->once()
+            ->with('test-sync-key')
             ->andReturn($syncLog);
 
-        $syncLog->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $syncLogProductBuilder = Mockery::mock(Builder::class);
-        $syncLogProductBuilder->shouldReceive('where')
-            ->once()
-            ->with('sync_log_id', 2)
-            ->andReturnSelf();
-
-        $syncLogProductBuilder->shouldReceive('whereNull')
-            ->once()
-            ->with('product_id')
-            ->andReturnSelf();
-
-        $syncLogProductBuilder->shouldReceive('pluck')
-            ->once()
-            ->with('external_id')
-            ->andReturn(Collection::make([]));
-
-        $syncLogProductMock->shouldReceive('query')
-            ->once()
-            ->andReturn($syncLogProductBuilder);
-
-        $controller = new SyncController();
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->show('test-sync-key');
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -839,29 +630,14 @@ class SyncControllerTest extends TestCase
 
     public function test_it_returns_error_when_sync_log_not_found(): void
     {
-        // Create alias mock first before any real instances
-        $syncLogMock = Mockery::mock('alias:' . SyncLog::class);
-
-        $builder = Mockery::mock(Builder::class);
-        $builder->shouldReceive('where')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $syncLogRepository->shouldReceive('findByIdentifier')
             ->once()
-            ->with(Mockery::type('Closure'))
-            ->andReturnSelf();
-
-        $builder->shouldReceive('with')
-            ->once()
-            ->with(['provider', 'products'])
-            ->andReturnSelf();
-
-        $builder->shouldReceive('first')
-            ->once()
+            ->with('non-existent')
             ->andReturn(null);
 
-        $syncLogMock->shouldReceive('query')
-            ->once()
-            ->andReturn($builder);
-
-        $controller = new SyncController();
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->show('non-existent');
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);
@@ -873,44 +649,39 @@ class SyncControllerTest extends TestCase
 
     public function test_it_handles_failed_jobs_with_null_payload_and_exception(): void
     {
-        $request = Mockery::mock(Request::class);
-        $request->shouldReceive('get')->with('per_page', 15)->andReturn(15);
-        $request->shouldReceive('url')->andReturn('http://test.com/api/sync/failed-jobs');
-        $request->shouldReceive('query')->andReturn([]);
-
-        $failedJob = (object) [
-            'id' => 1,
-            'uuid' => 'test-uuid',
-            'connection' => 'redis',
-            'queue' => 'default',
-            'payload' => null,
-            'exception' => null,
-            'failed_at' => now(),
-        ];
+        $request = Mockery::mock(\App\Http\Requests\Api\FailedJobListRequest::class);
+        $request->shouldReceive('validated')
+            ->once()
+            ->withNoArgs()
+            ->andReturn([
+                'per_page' => 15,
+                'sort_by' => 'failed_at',
+                'sort_direction' => 'desc',
+            ]);
 
         $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
-            Collection::make([$failedJob]),
+            Collection::make([[
+                'id' => 1,
+                'uuid' => 'test-uuid',
+                'connection' => 'redis',
+                'queue' => 'default',
+                'job_class' => null,
+                'exception' => null,
+                'exception_class' => null,
+                'failed_at' => now(),
+            ]]),
             1,
             15,
             1
         );
 
-        DB::shouldReceive('table')
+        $syncLogRepository = Mockery::mock(SyncLogRepository::class);
+        $failedJobRepository = Mockery::mock(FailedJobRepository::class);
+        $failedJobRepository->shouldReceive('getFailedJobs')
             ->once()
-            ->with('failed_jobs')
-            ->andReturnSelf();
-
-        DB::shouldReceive('orderBy')
-            ->once()
-            ->with('failed_at', 'desc')
-            ->andReturnSelf();
-
-        DB::shouldReceive('paginate')
-            ->once()
-            ->with(15)
+            ->with(15, 'failed_at', 'desc')
             ->andReturn($paginator);
-
-        $controller = new SyncController();
+        $controller = new SyncController($syncLogRepository, $failedJobRepository);
         $response = $controller->failedJobs($request);
 
         $this->assertInstanceOf(\Illuminate\Http\JsonResponse::class, $response);

@@ -3,10 +3,11 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use App\Models\Provider as Source;
+use App\Models\SyncLogProduct as Source;
 
-return new class () extends Migration {
-    public const TABLE_NAME = 'providers';
+return new class extends Migration
+{
+    public const TABLE_NAME = 'sync_log_product';
 
     public function getSource(): string
     {
@@ -16,14 +17,13 @@ return new class () extends Migration {
     public function tableUp(Blueprint $table): void
     {
         $table->id();
-        $table->string('type', 50);
-        $table->string('name');
-        $table->json('config');
-        $table->boolean('is_active');
-        $table->timestamps();
-        $table->softDeletes();
+        $table->foreignId('sync_log_id')->constrained('sync_logs');
+        $table->bigInteger('product_id')->nullable()->unsigned();
+        $table->string('external_id', 16);
 
-        $table->index(['type', 'is_active']);
+        $table->index(['sync_log_id', 'product_id']);
+        $table->index(['sync_log_id', 'external_id']);
+        $table->foreign('product_id')->on('products')->references('id');
     }
 
     public function up(): void

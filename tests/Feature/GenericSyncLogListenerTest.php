@@ -40,9 +40,9 @@ class GenericSyncLogListenerTest extends TestCase
         $syncLog = SyncLog::query()->where('sync_key', $context->getSyncKey())->firstOrFail();
 
         $this->assertSame($provider->getKey(), $syncLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $syncLog->job_type);
-        $this->assertSame(JobStatus::Running->value, $syncLog->job_status);
-        $this->assertSame('INFO', $syncLog->log_level);
+        $this->assertSame(JobType::Bulk, $syncLog->job_type);
+        $this->assertSame(JobStatus::Running, $syncLog->job_status);
+        $this->assertSame('Info', $syncLog->log_level);
         $this->assertNotNull($syncLog->started_at);
         $this->assertNull($syncLog->completed_at);
         $this->assertNull($syncLog->error_message);
@@ -79,9 +79,9 @@ class GenericSyncLogListenerTest extends TestCase
         $syncLog = SyncLog::query()->where('sync_key', $context->getSyncKey())->firstOrFail();
 
         $this->assertSame($provider->getKey(), $syncLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $syncLog->job_type);
-        $this->assertSame(JobStatus::Completed->value, $syncLog->job_status);
-        $this->assertSame('INFO', $syncLog->log_level);
+        $this->assertSame(JobType::Bulk, $syncLog->job_type);
+        $this->assertSame(JobStatus::Completed, $syncLog->job_status);
+        $this->assertSame('Info', $syncLog->log_level);
         $this->assertNull($syncLog->started_at);
         $this->assertNotNull($syncLog->completed_at);
         $this->assertSame(1, $syncLog->products()->count());
@@ -109,9 +109,9 @@ class GenericSyncLogListenerTest extends TestCase
         $syncLog = SyncLog::query()->where('sync_key', $context->getSyncKey())->firstOrFail();
 
         $this->assertSame($provider->getKey(), $syncLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $syncLog->job_type);
-        $this->assertSame(JobStatus::Failed->value, $syncLog->job_status);
-        $this->assertSame('ERROR', $syncLog->log_level);
+        $this->assertSame(JobType::Bulk, $syncLog->job_type);
+        $this->assertSame(JobStatus::Failed, $syncLog->job_status);
+        $this->assertSame('Error', $syncLog->log_level);
         $this->assertNull($syncLog->started_at);
         $this->assertNotNull($syncLog->completed_at);
         $this->assertSame('Test error message', $syncLog->error_message);
@@ -137,6 +137,6 @@ class GenericSyncLogListenerTest extends TestCase
 
         $syncLog = SyncLog::query()->where('sync_key', $context->getSyncKey())->firstOrFail();
 
-        $this->assertSame('INFO', $syncLog->log_level);
+        $this->assertSame('Info', $syncLog->log_level);
     }
 }

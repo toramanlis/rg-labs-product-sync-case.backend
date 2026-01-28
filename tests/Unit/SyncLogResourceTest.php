@@ -4,7 +4,9 @@ namespace Tests\Unit;
 
 use App\Models\Provider;
 use App\Models\SyncLog;
+use App\Enums\JobStatus;
 use Illuminate\Http\Request;
+use Monolog\Level;
 use Tests\TestCase;
 
 class SyncLogResourceTest extends TestCase
@@ -21,9 +23,9 @@ class SyncLogResourceTest extends TestCase
         $syncLog->id = 1;
         $syncLog->sync_key = 'test-key-123';
         $syncLog->provider_id = 1;
-        $syncLog->job_type = 'bulk';
-        $syncLog->job_status = 'completed';
-        $syncLog->log_level = 'INFO';
+        $syncLog->job_type = \App\Enums\JobType::Bulk;
+        $syncLog->job_status = JobStatus::Completed;
+        $syncLog->log_level = Level::Info;
         $syncLog->started_at = now();
         $syncLog->completed_at = now();
         $syncLog->error_message = null;
@@ -39,8 +41,8 @@ class SyncLogResourceTest extends TestCase
         $this->assertSame(1, $array['id']);
         $this->assertSame('test-key-123', $array['sync_key']);
         $this->assertSame(1, $array['provider_id']);
-        $this->assertSame('bulk', $array['job_type']);
-        $this->assertSame('completed', $array['job_status']);
+        $this->assertSame('Bulk', $array['job_type']);
+        $this->assertSame('Completed', $array['job_status']);
         $this->assertArrayHasKey('provider', $array);
         $this->assertSame(1, $array['provider']['id']);
     }

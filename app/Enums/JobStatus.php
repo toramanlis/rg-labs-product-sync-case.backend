@@ -2,11 +2,11 @@
 
 namespace App\Enums;
 
-enum JobStatus: string
+enum JobStatus: int
 {
-    case Pending = 'pending';
-    case Running = 'running';
-    case Completed = 'completed';
-    case Failed = 'failed';
-    case Cancelled = 'cancelled';
+    case Pending = 0;
+    case Running = 1;
+    case Cancelled = 2;
+    case Failed = 3;
+    case Completed = 4;
 }

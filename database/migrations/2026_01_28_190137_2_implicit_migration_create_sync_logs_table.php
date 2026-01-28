@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use App\Models\SyncLog as Source;
 
-return new class () extends Migration {
+return new class extends Migration
+{
     public const TABLE_NAME = 'sync_logs';
 
     public function getSource(): string
@@ -18,9 +19,9 @@ return new class () extends Migration {
         $table->id();
         $table->foreignId('provider_id')->constrained('providers');
         $table->char('sync_key', 36);
-        $table->string('job_type');
-        $table->enum('job_status', ['pending', 'running', 'completed', 'failed', 'cancelled']);
-        $table->enum('log_level', ['DEBUG', 'INFO', 'NOTICE', 'WARNING', 'ERROR', 'CRITICAL', 'ALERT', 'EMERGENCY']);
+        $table->enum('job_type', ['bulk', 'single']);
+        $table->unsignedTinyInteger('job_status');
+        $table->enum('log_level', ['Debug', 'Info', 'Notice', 'Warning', 'Error', 'Critical', 'Alert', 'Emergency']);
         $table->timestamp('started_at')->index()->nullable();
         $table->timestamp('completed_at')->nullable();
         $table->text('error_message')->nullable();

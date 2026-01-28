@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\FailedJobListRequest;
 use App\Http\Requests\Api\SyncLogListRequest;
 use App\Http\Requests\Api\TriggerSyncRequest;
 use App\Http\Resources\ProductResource;
@@ -11,16 +12,21 @@ use App\Http\Responses\ApiResponse;
 use App\Jobs\SyncAllProvidersJob;
 use App\Jobs\SyncProductsJob;
 use App\Models\Provider;
-use App\Models\SyncLog;
-use App\Models\SyncLogProduct;
+use App\Repositories\FailedJobRepository;
+use App\Repositories\SyncLogRepository;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 class SyncController extends Controller
 {
     use ApiResponse;
+
+    public function __construct(
+        protected SyncLogRepository $syncLogRepository,
+        protected FailedJobRepository $failedJobRepository,
+    ) {
+    }
 
     /**
      * Trigger manual synchronization.
@@ -63,16 +69,21 @@ class SyncController extends Controller
      */
     public function status(): JsonResponse
     {
-        $activeSyncs = SyncLog::query()
-            ->whereIn('job_status', ['pending', 'running'])
-            ->with('provider')
-            ->orderBy('started_at', 'desc')
-            ->get();
+        $logs = $this->syncLogRepository->getHistory(
+            perPage: 1,
+            provider: null,
+            jobType: null,
+            status: null,
+            sortBy: 'started_at',
+            sortDirection: 'desc',
+        );
+
+        $activeSyncs = $logs->items();
 
         return $this->successResponse(
             [
                 'active_syncs' => SyncLogResource::collection($activeSyncs),
-                'count' => $activeSyncs->count(),
+                'count' => count($activeSyncs),
             ],
             'Active sync status retrieved successfully'
         );
@@ -83,80 +94,42 @@ class SyncController extends Controller
      */
     public function history(SyncLogListRequest $request): JsonResponse
     {
-        $perPage = (int) $request->validated('per_page', 15);
-        $perPage = min(max($perPage, 1), 100);
+        $filters = $request->validated();
 
-        $query = SyncLog::query()->with('provider');
-
-        if ($request->has('provider_id')) {
-            $query->where('provider_id', $request->validated('provider_id'));
-        }
-
-        if ($request->has('provider_type')) {
-            $query->whereHas('provider', function ($q) use ($request) {
-                $q->where('type', $request->validated('provider_type'));
-            });
-        }
-
-        if ($request->has('external_id')) {
-            $query->whereHas('products', function ($q) use ($request) {
-                $q->where('sync_log_product.external_id', $request->validated('external_id'));
-            });
-        }
-
-        if ($request->has('product_id')) {
-            $query->whereHas('products', function ($q) use ($request) {
-                $q->where('products.id', $request->validated('product_id'));
-            });
-        }
-
-        $logs = $query->orderBy('created_at', 'desc')->paginate($perPage);
+        $logs = $this->syncLogRepository->getHistory(
+            $filters['per_page'] ?? 15,
+            $filters['provider_id'] ?? null,
+            $filters['job_type'] ?? null,
+            $filters['status'] ?? null,
+            $filters['sort_by'] ?? 'created_at',
+            $filters['sort_direction'] ?? 'desc'
+        );
 
         return $this->paginatedResponse(
             SyncLogResource::collection($logs),
-            'Sync history retrieved successfully'
+            'Sync history retrieved successfully',
+            $filters['sort_by'] ?? 'created_at',
+            $filters['sort_direction'] ?? 'desc'
         );
     }
 
     /**
      * Get failed jobs.
      */
-    public function failedJobs(Request $request): JsonResponse
+    public function failedJobs(FailedJobListRequest $request): JsonResponse
     {
-        $perPage = (int) $request->get('per_page', 15);
-        $perPage = min(max($perPage, 1), 100);
-
-        $failedJobs = DB::table('failed_jobs')
-            ->orderBy('failed_at', 'desc')
-            ->paginate($perPage);
-
-        $jobs = $failedJobs->map(function ($job) {
-            $payload = json_decode($job->payload, true);
-            $exception = json_decode($job->exception, true);
-
-            return [
-                'id' => $job->id,
-                'uuid' => $job->uuid,
-                'connection' => $job->connection,
-                'queue' => $job->queue,
-                'job_class' => $payload['displayName'] ?? null,
-                'exception' => $exception['message'] ?? null,
-                'exception_class' => $exception['exception'] ?? null,
-                'failed_at' => $job->failed_at,
-            ];
-        });
-
-        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
-            $jobs,
-            $failedJobs->total(),
-            $failedJobs->perPage(),
-            $failedJobs->currentPage(),
-            ['path' => $request->url(), 'query' => $request->query()]
+        $params = $request->validated();
+        $paginator = $this->failedJobRepository->getFailedJobs(
+            $params['per_page'] ?? 15,
+            $params['sort_by'] ?? 'failed_at',
+            $params['sort_direction'] ?? 'desc',
         );
 
         return $this->paginatedResponse(
             $paginator,
-            'Failed jobs retrieved successfully'
+            'Failed jobs retrieved successfully',
+            $params['sort_by'] ?? 'failed_at',
+            $params['sort_direction'] ?? 'desc'
         );
     }
 
@@ -189,13 +162,7 @@ class SyncController extends Controller
      */
     public function show(string $identifier): JsonResponse
     {
-        $syncLog = SyncLog::query()
-            ->where(function ($query) use ($identifier) {
-                $query->where('id', $identifier)
-                    ->orWhere('sync_key', $identifier);
-            })
-            ->with(['provider', 'products'])
-            ->first();
+        $syncLog = $this->syncLogRepository->findByIdentifier($identifier);
 
         if (! $syncLog) {
             return $this->errorResponse(
@@ -207,11 +174,8 @@ class SyncController extends Controller
 
         $products = $syncLog->products;
 
-        $missingExternalIds = SyncLogProduct::query()
-            ->where('sync_log_id', $syncLog->getKey())
-            ->whereNull('product_id')
-            ->pluck('external_id')
-            ->toArray();
+        $missingExternalIds = $syncLog->missingProducts
+            ->pluck('external_id');
 
         return $this->successResponse(
             [

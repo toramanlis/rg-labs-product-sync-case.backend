@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\SyncAllProvidersJob;
 use App\Jobs\SyncProductsJob;
 use App\Jobs\SyncSingleProductJob;
 use App\Models\Provider;
@@ -26,6 +27,7 @@ class CaseLabCommand extends Command
         $externalId = '10';
         SyncSingleProductJob::dispatch($externalId, $provider->id, 'sync-key-123');
         // SyncProductsJob::dispatch($provider->id);
+        // SyncAllProvidersJob::dispatch();
 
         return Command::SUCCESS;
     }

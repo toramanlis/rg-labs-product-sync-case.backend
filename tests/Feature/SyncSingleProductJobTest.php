@@ -89,16 +89,16 @@ class SyncSingleProductJobTest extends TestCase
         $logs = SyncLog::query()->where('provider_id', $provider->getKey())->get();
         $this->assertCount(2, $logs);
 
-        $startedLog = $logs->firstWhere('job_status', JobStatus::Running->value);
+        $startedLog = $logs->first(fn (SyncLog $log) => $log->job_status === JobStatus::Running);
         $this->assertNotNull($startedLog);
         /** @var SyncLog $startedLog */
-        $this->assertSame(JobType::Single->value, $startedLog->job_type);
+        $this->assertSame(JobType::Single, $startedLog->job_type);
         $this->assertNotNull($startedLog->started_at);
 
-        $completedLog = $logs->firstWhere('job_status', JobStatus::Completed->value);
+        $completedLog = $logs->first(fn (SyncLog $log) => $log->job_status === JobStatus::Completed);
         $this->assertNotNull($completedLog);
         /** @var SyncLog $completedLog */
-        $this->assertSame(JobType::Single->value, $completedLog->job_type);
+        $this->assertSame(JobType::Single, $completedLog->job_type);
         $this->assertNotNull($completedLog->completed_at);
         $this->assertSame(1, $completedLog->products()->count());
     }
@@ -133,7 +133,7 @@ class SyncSingleProductJobTest extends TestCase
         $this->assertSame(0, Product::query()->count());
 
         $logs = SyncLog::query()->where('provider_id', $provider->getKey())->get();
-        $failedLog = $logs->firstWhere('job_status', JobStatus::Failed->value);
+        $failedLog = $logs->first(fn (SyncLog $log) => $log->job_status === JobStatus::Failed);
         $this->assertNotNull($failedLog);
         $this->assertNotNull($failedLog->error_message);
         $this->assertStringContainsString('Failed to fetch product', $failedLog->error_message);

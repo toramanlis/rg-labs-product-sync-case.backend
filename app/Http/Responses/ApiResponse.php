@@ -39,9 +39,11 @@ trait ApiResponse
      *
      * @param  ResourceCollection|LengthAwarePaginator  $paginator
      * @param  string|null  $message
+     * @param  string|null  $sortBy
+     * @param  string|null  $sortDirection
      * @return JsonResponse
      */
-    protected function paginatedResponse($paginator, ?string $message = null): JsonResponse
+    protected function paginatedResponse($paginator, ?string $message = null, ?string $sortBy = null, ?string $sortDirection = null): JsonResponse
     {
         $underlyingPaginator = $paginator instanceof ResourceCollection
             ? $paginator->resource
@@ -59,6 +61,11 @@ trait ApiResponse
                 'last_page' => $underlyingPaginator->lastPage(),
             ],
         ];
+
+        if ($sortBy !== null) {
+            $response['meta']['sort_by'] = $sortBy;
+            $response['meta']['sort_direction'] = $sortDirection ?? 'asc';
+        }
 
         if ($message !== null) {
             $response['message'] = $message;

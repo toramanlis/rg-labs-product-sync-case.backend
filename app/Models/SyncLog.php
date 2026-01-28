@@ -2,16 +2,21 @@
 
 namespace App\Models;
 
+use App\Enums\JobStatus;
+use App\Enums\JobType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Monolog\Level;
 use Toramanlis\ImplicitMigrations\Attributes\Char;
 use Toramanlis\ImplicitMigrations\Attributes\Column;
 use Toramanlis\ImplicitMigrations\Attributes\Enum;
 use Toramanlis\ImplicitMigrations\Attributes\Index;
 use Toramanlis\ImplicitMigrations\Attributes\Timestamp;
 use Toramanlis\ImplicitMigrations\Attributes\UnsignedBigInteger;
+use Toramanlis\ImplicitMigrations\Attributes\UnsignedTinyInteger;
 
 #[Index(['provider_id', 'job_type'])]
 #[Index(['sync_key', 'log_level'])]
@@ -27,13 +32,26 @@ class SyncLog extends Model
     #[UnsignedBigInteger]
     protected int $provider_id;
 
-    protected string $job_type;
+    #[Enum(allowed: [
+        JobType::Bulk->value,
+        JobType::Single->value,
+    ])]
+    protected JobType $job_type;
 
-    #[Enum(allowed: ['pending', 'running', 'completed', 'failed', 'cancelled'])]
-    protected string $job_status;
+    #[UnsignedTinyInteger]
+    protected JobStatus $job_status;
 
-    #[Enum(allowed: ['DEBUG', 'INFO', 'NOTICE', 'WARNING', 'ERROR', 'CRITICAL', 'ALERT', 'EMERGENCY'])]
-    protected string $log_level;
+    #[Enum(allowed: [
+        Level::Debug->name,
+        Level::Info->name,
+        Level::Notice->name,
+        Level::Warning->name,
+        Level::Error->name,
+        Level::Critical->name,
+        Level::Alert->name,
+        Level::Emergency->name,
+    ])]
+    protected Level $log_level;
 
     #[Index]
     #[Timestamp(nullable: true)]
@@ -67,6 +85,8 @@ class SyncLog extends Model
     protected function casts(): array
     {
         return [
+            'job_status' => JobStatus::class,
+            'job_type' => JobType::class,
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'metadata' => 'array',
@@ -82,5 +102,10 @@ class SyncLog extends Model
     {
         return $this->belongsToMany(Product::class, 'sync_log_product')
                     ->withPivot('external_id');
+    }
+
+    public function missingProducts(): HasMany
+    {
+        return $this->hasMany(SyncLogProduct::class)->whereNull('product_id');
     }
 }

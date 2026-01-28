@@ -61,8 +61,8 @@ class SyncEventLoggingTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame($provider->getKey(), $startedLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $startedLog->job_type);
-        $this->assertSame(JobStatus::Running->value, $startedLog->job_status);
+        $this->assertSame(JobType::Bulk, $startedLog->job_type);
+        $this->assertSame(JobStatus::Running, $startedLog->job_status);
         $this->assertNotNull($startedLog->started_at);
     }
 
@@ -116,8 +116,8 @@ class SyncEventLoggingTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame($provider->getKey(), $completedLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $completedLog->job_type);
-        $this->assertSame(JobStatus::Completed->value, $completedLog->job_status);
+        $this->assertSame(JobType::Bulk, $completedLog->job_type);
+        $this->assertSame(JobStatus::Completed, $completedLog->job_status);
         $this->assertNotNull($completedLog->completed_at);
         $this->assertSame(2, $completedLog->products()->count());
     }
@@ -161,8 +161,8 @@ class SyncEventLoggingTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame($provider->getKey(), $failedLog->provider_id);
-        $this->assertSame(JobType::Bulk->value, $failedLog->job_type);
-        $this->assertSame(JobStatus::Failed->value, $failedLog->job_status);
+        $this->assertSame(JobType::Bulk, $failedLog->job_type);
+        $this->assertSame(JobStatus::Failed, $failedLog->job_status);
         $this->assertNotNull($failedLog->completed_at);
     }
 
@@ -209,7 +209,7 @@ class SyncEventLoggingTest extends TestCase
 
         $this->assertCount(2, $logs);
 
-        $statuses = $logs->pluck('job_status')->toArray();
+        $statuses = $logs->pluck('job_status')->map(fn (JobStatus $status) => $status->value)->toArray();
         $this->assertContains(JobStatus::Running->value, $statuses);
         $this->assertContains(JobStatus::Completed->value, $statuses);
     }

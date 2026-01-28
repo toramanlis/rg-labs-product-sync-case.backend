@@ -203,8 +203,8 @@ class ProductControllerTest extends TestCase
     {
         $response = $this->getJson('/api/products?per_page=200');
 
-        $response->assertStatus(200);
-        $this->assertEquals(100, $response->json('meta.per_page'));
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['per_page']);
     }
 
     public function test_it_returns_empty_list_when_no_products(): void
