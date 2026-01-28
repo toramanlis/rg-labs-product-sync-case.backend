@@ -134,10 +134,12 @@ return [
         ],
 
         'alert_log' => [
-            'driver' => 'single',
-            'path' => storage_path('logs/alert.log'),
+            'driver' => 'custom',
+            'via' => \App\Logging\SlackLogChannelFactory::class,
+            'url' => env('LOG_SLACK_WEBHOOK_URL'),
+            'username' => env('LOG_SLACK_USERNAME', 'Laravel Alert'),
+            'emoji' => env('LOG_SLACK_EMOJI', ':warning:'),
             'level' => env('LOG_LEVEL', 'debug'),
-            'replace_placeholders' => true,
         ],
 
     ],

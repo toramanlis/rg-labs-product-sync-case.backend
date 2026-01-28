@@ -1,0 +1,372 @@
+{
+	"info": {
+		"_postman_id": "product-sync-api",
+		"name": "ProductSync API",
+		"description": "API collection for ProductSync backend",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/health",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"health"
+							]
+						},
+						"description": "Check system health status including database and Redis connections"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Products",
+			"item": [
+				{
+					"name": "List Products",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/products?per_page=15&page=1&sort_by=created_at&sort_direction=desc",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"products"
+							],
+							"query": [
+								{
+									"key": "per_page",
+									"value": "15",
+									"description": "Items per page (1-100)",
+									"disabled": false
+								},
+								{
+									"key": "page",
+									"value": "1",
+									"description": "Page number",
+									"disabled": false
+								},
+								{
+									"key": "sort_by",
+									"value": "created_at",
+									"description": "Sort field: id, provider_id, external_id, name, price, stock, data_hash, last_synced_at, created_at, updated_at",
+									"disabled": false
+								},
+								{
+									"key": "sort_direction",
+									"value": "desc",
+									"description": "Sort direction: asc, desc",
+									"disabled": false
+								},
+								{
+									"key": "provider_id",
+									"value": "",
+									"description": "Filter by provider ID",
+									"disabled": true
+								},
+								{
+									"key": "search",
+									"value": "",
+									"description": "Search in name and description",
+									"disabled": true
+								}
+							]
+						},
+						"description": "Get paginated list of products with optional filtering and sorting"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Sync",
+			"item": [
+				{
+					"name": "Trigger Sync",
+					"item": [
+						{
+							"name": "Trigger Sync All Providers",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/api/sync/trigger",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"sync",
+										"trigger"
+									]
+								},
+								"description": "Trigger synchronization for all active providers"
+							},
+							"response": []
+						},
+						{
+							"name": "Trigger Sync for Provider",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider_id\": 1\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/api/sync/trigger",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"sync",
+										"trigger"
+									]
+								},
+								"description": "Trigger synchronization for a specific provider"
+							},
+						"response": []
+						}
+					]
+				},
+				{
+					"name": "Get Sync Status",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/sync/status",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"sync",
+								"status"
+							]
+						},
+						"description": "Get active sync status (most recent sync log)"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Sync History",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/sync/history?per_page=15&page=1&sort_by=created_at&sort_direction=desc",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"sync",
+								"history"
+							],
+							"query": [
+								{
+									"key": "per_page",
+									"value": "15",
+									"description": "Items per page (1-100)",
+									"disabled": false
+								},
+								{
+									"key": "page",
+									"value": "1",
+									"description": "Page number",
+									"disabled": false
+								},
+								{
+									"key": "sort_by",
+									"value": "created_at",
+									"description": "Sort field: id, sync_key, provider_id, job_type, job_status, log_level, started_at, completed_at, created_at, updated_at",
+									"disabled": false
+								},
+								{
+									"key": "sort_direction",
+									"value": "desc",
+									"description": "Sort direction: asc, desc",
+									"disabled": false
+								},
+								{
+									"key": "provider_id",
+									"value": "",
+									"description": "Filter by provider ID",
+									"disabled": true
+								},
+								{
+									"key": "provider_type",
+									"value": "",
+									"description": "Filter by provider type",
+									"disabled": true
+								},
+								{
+									"key": "external_id",
+									"value": "",
+									"description": "Filter by external ID (max 16 chars)",
+									"disabled": true
+								},
+								{
+									"key": "product_id",
+									"value": "",
+									"description": "Filter by product ID",
+									"disabled": true
+								}
+							]
+						},
+						"description": "Get paginated sync history with optional filtering"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Sync Log Details",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/sync/:identifier",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"sync",
+								":identifier"
+							],
+							"variable": [
+								{
+									"key": "identifier",
+									"value": "",
+									"description": "Sync log identifier (sync_key or ID)"
+								}
+							]
+						},
+						"description": "Get detailed sync log information including products and missing external IDs"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Failed Jobs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/sync/failed-jobs?per_page=15&page=1&sort_by=failed_at&sort_direction=desc",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"sync",
+								"failed-jobs"
+							],
+							"query": [
+								{
+									"key": "per_page",
+									"value": "15",
+									"description": "Items per page (1-100)",
+									"disabled": false
+								},
+								{
+									"key": "page",
+									"value": "1",
+									"description": "Page number",
+									"disabled": false
+								},
+								{
+									"key": "sort_by",
+									"value": "failed_at",
+									"description": "Sort field: id, uuid, connection, queue, failed_at",
+									"disabled": false
+								},
+								{
+									"key": "sort_direction",
+									"value": "desc",
+									"description": "Sort direction: asc, desc",
+									"disabled": false
+								}
+							]
+						},
+						"description": "Get paginated list of failed queue jobs"
+					},
+					"response": []
+				},
+				{
+					"name": "Retry Failed Job",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/sync/retry/:jobId",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"sync",
+								"retry",
+								":jobId"
+							],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "",
+									"description": "Failed job UUID"
+								}
+							]
+						},
+						"description": "Retry a failed job by its UUID"
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8000",
+			"type": "string"
+		}
+	]
+}
