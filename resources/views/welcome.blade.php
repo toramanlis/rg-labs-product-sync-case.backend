@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ config('app.name') }}</title>
-    <style>
+            <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: system-ui, -apple-system, sans-serif;
@@ -48,8 +48,8 @@
         .method.get { background: #10b981; }
         .method.post { background: #3b82f6; }
         .path { font-family: monospace; color: #fff; }
-    </style>
-</head>
+            </style>
+    </head>
 <body>
     <div class="container">
         <h1>Product Sync API</h1>
@@ -75,12 +75,12 @@
             <div class="endpoint">
                 <span class="method get">GET</span>
                 <span class="path">/api/sync/history</span>
-            </div>
+                </div>
             <div class="endpoint">
                 <span class="method get">GET</span>
                 <span class="path">/api/sync/failed-jobs</span>
-            </div>
+                </div>
         </div>
     </div>
-</body>
+    </body>
 </html>

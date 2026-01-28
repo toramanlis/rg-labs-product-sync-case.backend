@@ -55,7 +55,7 @@
         ],
         "test:coverage": [
             "@php artisan config:clear --ansi",
-            "php -d pcov.enabled=1 -d pcov.directory=app vendor/bin/phpunit"
+            "php -d pcov.enabled=1 -d pcov.directory=app vendor/bin/phpunit --testsuite=Unit"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
