@@ -9,7 +9,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Mockery;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -149,18 +151,23 @@ class BaseProviderGatewayCallTest extends TestCase
         $response = Mockery::mock(Response::class);
         $response->shouldReceive('successful')->once()->andReturn(false);
         $response->shouldReceive('status')->once()->andReturn(500);
-        $response->shouldReceive('toException')
-            ->once()
-            ->andReturn(new RuntimeException('Server error'));
 
-        Http::shouldReceive('timeout')->andReturnSelf();
-        Http::shouldReceive('acceptJson')->andReturnSelf();
-        Http::shouldReceive('withQueryParameters')->andReturnSelf();
-        Http::shouldReceive('withHeaders')->andReturnSelf();
+        Http::shouldReceive('timeout')->once()->andReturnSelf();
+        Http::shouldReceive('acceptJson')->once()->andReturnSelf();
+        Http::shouldReceive('withQueryParameters')->once()->andReturnSelf();
+        Http::shouldReceive('withHeaders')->once()->andReturnSelf();
         Http::shouldReceive('send')->once()->andReturn($response);
 
         Cache::shouldReceive('get')->andReturn([]);
         Cache::shouldReceive('put')->andReturn(true);
+
+        $logger = Mockery::mock(LoggerInterface::class);
+        $logger->shouldReceive('alert')->once();
+
+        Log::shouldReceive('channel')
+            ->once()
+            ->with('alert_log')
+            ->andReturn($logger);
 
         $gateway = new DummyJsonGateway($provider);
 
@@ -169,7 +176,7 @@ class BaseProviderGatewayCallTest extends TestCase
         $method->setAccessible(true);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Failed to fetch data');
+        $this->expectExceptionMessage('Exhausted max attempts to fetch data');
 
         $method->invoke($gateway, 'GET', 'products');
     }
@@ -202,6 +209,14 @@ class BaseProviderGatewayCallTest extends TestCase
 
         Cache::shouldReceive('get')->andReturn([]);
         Cache::shouldReceive('put')->andReturn(true);
+
+        $logger = Mockery::mock(LoggerInterface::class);
+        $logger->shouldReceive('alert')->once();
+
+        Log::shouldReceive('channel')
+            ->once()
+            ->with('alert_log')
+            ->andReturn($logger);
 
         $gateway = new DummyJsonGateway($provider);
 

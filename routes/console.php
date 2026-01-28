@@ -1,5 +1,8 @@
 <?php
 
+use App\Jobs\CheckFailedJobsCountJob;
+use App\Jobs\CheckPendingSyncJobsJob;
+use App\Jobs\CheckRecentSyncFailuresJob;
 use App\Jobs\SyncAllProvidersJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -13,3 +16,7 @@ Artisan::command('inspire', function () {
 $masterPeriodMinutes = Config::get('providers.sync.master_job_period_minutes', 5);
 Schedule::job(SyncAllProvidersJob::class)
     ->cron("*/{$masterPeriodMinutes} * * * *");
+
+Schedule::job(CheckRecentSyncFailuresJob::class)->everyMinute();
+Schedule::job(CheckFailedJobsCountJob::class)->everyMinute();
+Schedule::job(CheckPendingSyncJobsJob::class)->everyMinute();

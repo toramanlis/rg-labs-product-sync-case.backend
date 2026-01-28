@@ -294,7 +294,7 @@ class SyncProductsJobTest extends TestCase
         $this->assertInstanceOf(\Illuminate\Queue\Middleware\WithoutOverlapping::class, $middleware[0]);
     }
 
-    public function test_it_handles_non_429_errors_immediately(): void
+    public function test_it_handles_non_429_errors_after_exhausting_attempts(): void
     {
         Http::fake([
             'https://dummyjson.com/*' => Http::response([], 500),
@@ -314,7 +314,7 @@ class SyncProductsJobTest extends TestCase
         $job = new SyncProductsJob($provider->getKey());
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Failed to fetch data');
+        $this->expectExceptionMessage('Exhausted max attempts to fetch data');
 
         $job->handle();
     }

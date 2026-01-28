@@ -2,6 +2,7 @@
 
 namespace App\Services\Providers\Gateways;
 
+use App\Enums\AlertType;
 use App\Models\Provider;
 use App\Services\Providers\Contracts\ProductProviderGateway;
 use Illuminate\Http\Client\Response;
@@ -9,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use RuntimeException;
@@ -75,10 +77,18 @@ abstract class BaseProviderGateway implements ProductProviderGateway
 
             if ($response->status() === 429) {
                 usleep($this->config['backoff_factor'] ** $attempt * 1000000);
-            } else {
-                throw new RuntimeException('Failed to fetch data', previous: $response->toException());
             }
         }
+
+        Log::channel('alert_log')->alert('API gateway exhausted max attempts', [
+            'alert_type' => AlertType::ConsecutiveApiErrors->value,
+            'provider_id' => $this->provider->getKey(),
+            'provider_name' => $this->provider->name,
+            'provider_type' => $this->provider->type,
+            'url' => $url,
+            'method' => $method,
+            'max_attempts' => $this->config['max_attempts'],
+        ]);
 
         throw new RuntimeException('Exhausted max attempts to fetch data');
     }

@@ -9,6 +9,9 @@ return [
         'rate_tracking_key_prefix' => 'sync-products-rate-tracking',
         'job_max_attempts' => env('SYNC_JOB_MAX_ATTEMPTS', 3),
         'master_job_period_minutes' => env('SYNC_MASTER_JOB_PERIOD_MINUTES', 5),
+        'alert_failure_threshold' => env('SYNC_ALERT_FAILURE_THRESHOLD', 3),
+        'alert_failed_jobs_threshold' => env('SYNC_ALERT_FAILED_JOBS_THRESHOLD', 10),
+        'alert_pending_jobs_threshold' => env('SYNC_ALERT_PENDING_JOBS_THRESHOLD', 10),
     ],
     'gateways' => [
         'dummyjson' => [
