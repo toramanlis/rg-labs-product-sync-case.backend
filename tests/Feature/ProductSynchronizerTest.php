@@ -62,7 +62,7 @@ class ProductSynchronizerTest extends TestCase
         $synchronizer = App::make(ProductSynchronizer::class);
         $result = $synchronizer->synchronizeAll();
 
-        $this->assertSame(['upserted' => 2, 'soft_deleted' => 0], $result);
+        $this->assertSame(['created' => 2, 'updated' => 0, 'soft_deleted' => 0], $result);
         $this->assertSame(2, Product::query()->count());
 
         $p1 = Product::query()->where('provider_id', $provider->getKey())->where('external_id', '1')->firstOrFail();
@@ -119,7 +119,7 @@ class ProductSynchronizerTest extends TestCase
         $synchronizer = App::make(ProductSynchronizer::class);
         $result = $synchronizer->synchronizeAll();
 
-        $this->assertSame(['upserted' => 1, 'soft_deleted' => 0], $result);
+        $this->assertSame(['created' => 1, 'updated' => 0, 'soft_deleted' => 0], $result);
         $this->assertSame(1, Product::query()->count());
     }
 

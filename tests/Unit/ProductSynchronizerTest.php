@@ -50,7 +50,7 @@ class ProductSynchronizerTest extends TestCase
         $repository->shouldReceive('updateStaleProducts')
             ->once()
             ->with($provider, ['1' => $product1, '2' => $product2])
-            ->andReturn(2);
+            ->andReturn(['created' => 2, 'updated' => 0]);
 
         $repository->shouldReceive('softDeleteMissingProducts')
             ->once()
@@ -64,11 +64,16 @@ class ProductSynchronizerTest extends TestCase
             ->once()
             ->andReturn($syncStarted);
 
-        $syncCompleted = new SyncCompleted($context, ['1', '2']);
+        $syncCompleted = new SyncCompleted($context, ['1', '2'], ['report' => ['created' => 2, 'updated' => 0, 'soft_deleted' => 0]]);
         App::shouldReceive('make')
-            ->with(SyncCompleted::class, ['externalIds' => ['1', '2']])
+            ->with(SyncCompleted::class, Mockery::type('array'))
             ->once()
-            ->andReturn($syncCompleted);
+            ->andReturnUsing(function ($class, $args) use ($syncCompleted) {
+                $this->assertSame([1, 2], $args['externalIds']);
+                $this->assertArrayHasKey('metadata', $args);
+                $this->assertArrayHasKey('report', $args['metadata']);
+                return $syncCompleted;
+            });
 
         Config::set('providers.sync.soft_delete_missing', true);
 
@@ -76,7 +81,8 @@ class ProductSynchronizerTest extends TestCase
 
         $result = $synchronizer->synchronizeAll();
 
-        $this->assertSame(2, $result['upserted']);
+        $this->assertSame(2, $result['created']);
+        $this->assertSame(0, $result['updated']);
         $this->assertSame(0, $result['soft_deleted']);
 
         Event::assertDispatched(SyncStarted::class);
@@ -89,19 +95,23 @@ class ProductSynchronizerTest extends TestCase
         Event::fake();
 
         $exception = new RuntimeException('Network error');
+        $provider = Mockery::mock(Provider::class);
+        $adapter = Mockery::mock(ProviderAdapter::class);
+        $repository = Mockery::mock(ProductRepository::class);
+
         App::shouldReceive('make')
             ->with(SyncStarted::class)
             ->once()
             ->andReturn(Mockery::mock(SyncStarted::class));
 
+        $context = new SyncContext($provider, JobType::Bulk);
+        $syncFailed = new SyncFailed($context, $exception, []);
         App::shouldReceive('make')
-            ->with(SyncFailed::class, Mockery::type('array'))
+            ->with(SyncFailed::class, Mockery::on(function ($args) {
+                return isset($args['exception']) && isset($args['externalIds']) && $args['externalIds'] === [];
+            }))
             ->once()
-            ->andReturn(Mockery::mock(SyncFailed::class));
-
-        $provider = Mockery::mock(Provider::class);
-        $adapter = Mockery::mock(ProviderAdapter::class);
-        $repository = Mockery::mock(ProductRepository::class);
+            ->andReturn($syncFailed);
 
         $adapter->shouldReceive('fetchProducts')
             ->once()
@@ -140,7 +150,7 @@ class ProductSynchronizerTest extends TestCase
         $repository->shouldReceive('updateStaleProducts')
             ->once()
             ->with($provider, ['1' => $product2])
-            ->andReturn(1);
+            ->andReturn(['created' => 0, 'updated' => 1]);
 
         $repository->shouldReceive('softDeleteMissingProducts')
             ->once()
@@ -154,11 +164,16 @@ class ProductSynchronizerTest extends TestCase
             ->once()
             ->andReturn($syncStarted);
 
-        $syncCompleted = new SyncCompleted($context, ['1']);
+        $syncCompleted = new SyncCompleted($context, ['1'], ['report' => ['created' => 0, 'updated' => 1, 'soft_deleted' => 0]]);
         App::shouldReceive('make')
-            ->with(SyncCompleted::class, ['externalIds' => ['1']])
+            ->with(SyncCompleted::class, Mockery::type('array'))
             ->once()
-            ->andReturn($syncCompleted);
+            ->andReturnUsing(function ($class, $args) use ($syncCompleted) {
+                $this->assertSame([1], $args['externalIds']);
+                $this->assertArrayHasKey('metadata', $args);
+                $this->assertArrayHasKey('report', $args['metadata']);
+                return $syncCompleted;
+            });
 
         Config::set('providers.sync.soft_delete_missing', true);
 
@@ -166,7 +181,8 @@ class ProductSynchronizerTest extends TestCase
 
         $result = $synchronizer->synchronizeAll();
 
-        $this->assertSame(1, $result['upserted']);
+        $this->assertSame(0, $result['created']);
+        $this->assertSame(1, $result['updated']);
     }
 
     public function test_it_syncs_single_product_successfully(): void
@@ -197,16 +213,18 @@ class ProductSynchronizerTest extends TestCase
         $repository->shouldReceive('updateStaleProducts')
             ->once()
             ->with($provider, ['1' => $product])
-            ->andReturn(1);
+            ->andReturn(['created' => 1, 'updated' => 0]);
 
         $repository->shouldReceive('softDeleteMissingProducts')
             ->once()
             ->with($provider, ['1'])
             ->andReturn(0);
 
-        $syncCompleted = new SyncCompleted($context, ['1']);
+        $syncCompleted = new SyncCompleted($context, ['1'], ['report' => ['created' => 1, 'updated' => 0, 'soft_deleted' => 0]]);
         App::shouldReceive('make')
-            ->with(SyncCompleted::class, ['externalIds' => ['1']])
+            ->with(SyncCompleted::class, Mockery::on(function ($args) {
+                return isset($args['externalIds']) && $args['externalIds'] === ['1'] && isset($args['metadata']);
+            }))
             ->once()
             ->andReturn($syncCompleted);
 
@@ -240,7 +258,7 @@ class ProductSynchronizerTest extends TestCase
 
         $repository->shouldReceive('updateStaleProducts')
             ->once()
-            ->andReturn(1);
+            ->andReturn(['created' => 1, 'updated' => 0]);
 
         $repository->shouldNotReceive('softDeleteMissingProducts');
 
@@ -251,11 +269,16 @@ class ProductSynchronizerTest extends TestCase
             ->once()
             ->andReturn($syncStarted);
 
-        $syncCompleted = new SyncCompleted($context, ['1']);
+        $syncCompleted = new SyncCompleted($context, ['1'], ['report' => ['created' => 1, 'updated' => 0, 'soft_deleted' => 0]]);
         App::shouldReceive('make')
-            ->with(SyncCompleted::class, ['externalIds' => ['1']])
+            ->with(SyncCompleted::class, Mockery::type('array'))
             ->once()
-            ->andReturn($syncCompleted);
+            ->andReturnUsing(function ($class, $args) use ($syncCompleted) {
+                $this->assertSame([1], $args['externalIds']);
+                $this->assertArrayHasKey('metadata', $args);
+                $this->assertArrayHasKey('report', $args['metadata']);
+                return $syncCompleted;
+            });
 
         Config::set('providers.sync.soft_delete_missing', false);
 

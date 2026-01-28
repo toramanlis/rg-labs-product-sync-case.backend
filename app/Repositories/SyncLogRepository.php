@@ -73,6 +73,7 @@ class SyncLogRepository
             DB::raw('MAX(updated_at) as updated_at'),
             DB::raw('MAX(log_level) as log_level'),
             DB::raw('null as deleted_at'),
+            DB::raw('JSON_AGG(metadata) as metadata'),
         ]);
 
         if ($provider) {

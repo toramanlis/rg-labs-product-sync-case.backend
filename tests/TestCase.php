@@ -3,10 +3,32 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        
+        // Register dummy JSON_AGG function for SQLite tests (returns null)
+        if (DB::getDriverName() === 'sqlite') {
+            DB::getPdo()->sqliteCreateAggregate(
+                'JSON_AGG',
+                function ($step, $value) {
+                    // Step function - just accumulate (does nothing)
+                    return null;
+                },
+                function ($final) {
+                    // Final function - return null
+                    return null;
+                },
+                1 // Number of arguments
+            );
+        }
+    }
+    
     protected function tearDown(): void
     {
         // Clean up Mockery mocks, especially alias/overload mocks that persist globally

@@ -25,8 +25,9 @@ class CaseLabCommand extends Command
         }
 
         $externalId = '10';
-        SyncSingleProductJob::dispatch($externalId, $provider->id, 'sync-key-123');
-        // SyncProductsJob::dispatch($provider->id);
+
+        // SyncSingleProductJob::dispatch($externalId, $provider->id, 'sync-key-123');
+        SyncProductsJob::dispatch($provider->id);
         // SyncAllProvidersJob::dispatch();
 
         return Command::SUCCESS;

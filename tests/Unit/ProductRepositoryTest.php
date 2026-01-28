@@ -23,7 +23,7 @@ class ProductRepositoryTest extends TestCase
 
         $result = $repository->updateStaleProducts($provider, []);
 
-        $this->assertSame(0, $result);
+        $this->assertSame(['created' => 0, 'updated' => 0], $result);
     }
 
     public function test_it_updates_stale_products_when_product_does_not_exist(): void
@@ -72,7 +72,7 @@ class ProductRepositoryTest extends TestCase
 
         $result = $repository->updateStaleProducts($provider, ['1' => $product]);
 
-        $this->assertSame(1, $result);
+        $this->assertSame(['created' => 1, 'updated' => 0], $result);
     }
 
     public function test_it_updates_stale_products_when_hash_is_different(): void
@@ -117,7 +117,7 @@ class ProductRepositoryTest extends TestCase
 
         $result = $repository->updateStaleProducts($provider, ['1' => $product]);
 
-        $this->assertSame(1, $result);
+        $this->assertSame(['created' => 0, 'updated' => 1], $result);
     }
 
     public function test_it_updates_stale_products_when_product_is_soft_deleted(): void
@@ -162,7 +162,7 @@ class ProductRepositoryTest extends TestCase
 
         $result = $repository->updateStaleProducts($provider, ['1' => $product]);
 
-        $this->assertSame(1, $result);
+        $this->assertSame(['created' => 0, 'updated' => 1], $result);
     }
 
     public function test_it_does_not_update_when_product_exists_and_hash_matches(): void
@@ -205,7 +205,7 @@ class ProductRepositoryTest extends TestCase
 
         $result = $repository->updateStaleProducts($provider, ['1' => $product]);
 
-        $this->assertSame(0, $result);
+        $this->assertSame(['created' => 0, 'updated' => 0], $result);
     }
 
     public function test_it_soft_deletes_missing_products(): void

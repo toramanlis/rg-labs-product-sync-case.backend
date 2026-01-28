@@ -10,6 +10,7 @@ use App\Models\SyncLog;
 use App\Repositories\SyncLogRepository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SyncLogRepositoryTest extends TestCase

@@ -38,7 +38,7 @@ class ProductSynchronizer
         Event::dispatch(App::make(SyncStarted::class));
 
         $externalIds = [];
-        $result = [
+        $report = [
             'upserted' => 0,
             'soft_deleted' => 0,
         ];
@@ -62,7 +62,7 @@ class ProductSynchronizer
         $externalIds = array_keys($incoming);
 
         try {
-            $result = DB::transaction(fn () => $this->persist($incoming));
+            $report = DB::transaction(fn () => $this->persist($incoming));
         } catch (Throwable $e) {
             Event::dispatch(App::make(SyncFailed::class, [
                 'exception' => new RuntimeException('Failed to persist products', previous: $e),
@@ -73,9 +73,10 @@ class ProductSynchronizer
 
         Event::dispatch(App::make(SyncCompleted::class, [
             'externalIds' => $externalIds,
+            'metadata' => ['report' => $report],
         ]));
 
-        return $result;
+        return $report;
     }
 
     public function syncOne(string $externalId): void
@@ -95,7 +96,7 @@ class ProductSynchronizer
         }
 
         try {
-            DB::transaction(fn () => $this->persist($incoming));
+            $report = DB::transaction(fn () => $this->persist($incoming));
         } catch (Throwable $e) {
             Event::dispatch(App::make(SyncFailed::class, [
                 'exception' => new RuntimeException('Failed to persist product', previous: $e),
@@ -106,12 +107,13 @@ class ProductSynchronizer
 
         Event::dispatch(App::make(SyncCompleted::class, [
             'externalIds' => [$externalId],
+            'metadata' => ['report' => $report],
         ]));
     }
 
     protected function persist(array $incoming): array
     {
-        $upserted = $this->repository->updateStaleProducts($this->provider, $incoming);
+        $upsertResult = $this->repository->updateStaleProducts($this->provider, $incoming);
 
         $softDeleted = 0;
         if ($this->config['soft_delete_missing'] ?? true) {
@@ -120,7 +122,7 @@ class ProductSynchronizer
         }
 
         return [
-            'upserted' => $upserted,
+            ...$upsertResult,
             'soft_deleted' => $softDeleted,
         ];
     }

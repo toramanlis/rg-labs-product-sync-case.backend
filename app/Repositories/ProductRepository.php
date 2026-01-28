@@ -15,12 +15,12 @@ class ProductRepository
      *
      * @param Provider $provider
      * @param array<string, ProductData> $incoming Products keyed by external_id
-     * @return int Number of products updated
+     * @return array<string, int> Number of products created and updated
      */
-    public function updateStaleProducts(Provider $provider, array $incoming): int
+    public function updateStaleProducts(Provider $provider, array $incoming): array
     {
         if (empty($incoming)) {
-            return 0;
+            return ['created' => 0, 'updated' => 0];
         }
 
         $incomingExternalIds = array_keys($incoming);
@@ -58,7 +58,7 @@ class ProductRepository
         }
 
         if (empty($upsertRows)) {
-            return 0;
+            return ['created' => 0, 'updated' => 0];
         }
 
         Product::upsert(
@@ -67,7 +67,8 @@ class ProductRepository
             ['name', 'price', 'stock', 'description', 'data_hash', 'last_synced_at', 'deleted_at', 'updated_at']
         );
 
-        return count($upsertRows);
+        $updated = count($existingProductsControlData);
+        return ['created' => count($upsertRows) - $updated, 'updated' => $updated];
     }
 
     protected function getExistingProductsControlData(Provider $provider, array $incomingExternalIds): Collection
