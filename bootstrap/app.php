@@ -3,6 +3,12 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Console\ServeCommand;
+
+ServeCommand::$passthroughVariables = array_merge(
+    ServeCommand::$passthroughVariables ?? [],
+    ['DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD']
+);
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
